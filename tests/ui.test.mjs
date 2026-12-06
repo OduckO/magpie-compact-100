@@ -55,7 +55,8 @@ test("adds a real supplier rule and persists its configured threshold", async t 
 test("a manually added route defaults to native protection without additional settings", async t => {
   const { document, window, store } = await page(t);
   document.querySelector("#show-add").click();
-  input(window, document.querySelector("#manual-provider"), "group/protected-route");
+  input(window, document.querySelector("#target-kind"), "route");
+  input(window, document.querySelector("#route-id"), "group/protected-route");
   document.querySelector("#add-rule").click();
   const card = document.querySelector('[data-provider-id="group/protected-route"]');
   assert.ok(card);
@@ -227,6 +228,7 @@ test("changing modes prepares previously unused hidden fields without exposing e
 test("canceling supplier addition preserves rules and returns focus to its trigger", async t => {
   const { document, window, store } = await page(t, { options: { rules: [smallRule] } });
   document.querySelector("#show-add").click();
+  input(window, document.querySelector("#provider-picker"), "__manual__");
   input(window, document.querySelector("#manual-provider"), "not-added");
   const cancel = document.querySelector("#cancel-add");
   assert.ok(cancel);
@@ -290,6 +292,7 @@ test("a native rule does not prevent adding another supplier", async t => {
     rules: [{ ...smallRule, mode: "native" }],
   } });
   document.querySelector("#show-add").click();
+  input(window, document.querySelector("#provider-picker"), "__manual__");
   input(window, document.querySelector("#manual-provider"), "other");
   document.querySelector("#add-rule").click();
   assert.equal(document.querySelector("#add-error").textContent, "");
@@ -338,5 +341,181 @@ test("the shipped classic script starts without browser modules or network acces
   await settle();
   assert.equal(dom.window.document.querySelector("#settings-controls").disabled, false);
   assert.equal(dom.window.document.querySelector("#empty").hidden, false);
-  assert.equal(dom.window.document.querySelector("#status").textContent, "尚未配置供应商规则");
+  assert.equal(dom.window.document.querySelector("#status").textContent, "尚未配置规则");
+});
+
+test("addition distinguishes suppliers and routes without requesting an unsupported route list", async t => {
+  const { document, window, store } = await page(t);
+  document.querySelector("#show-add").click();
+  const kind = document.querySelector("#target-kind");
+  assert.deepEqual([...kind.options].map(option => option.value), ["provider", "route"]);
+  assert.equal(kind.value, "provider");
+  input(window, document.querySelector("#provider-picker"), "limited");
+  input(window, kind, "route");
+  assert.equal(document.querySelector("#supplier-fields").hidden, true);
+  assert.equal(document.querySelector("#route-fields").hidden, false);
+  assert.ok(document.querySelector("#route-read-status").textContent.includes("手动"));
+  input(window, document.querySelector("#route-id"), "auto-model");
+  document.querySelector("#add-rule").click();
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.options.rules[0].providerId, "group/auto-model");
+  assert.equal(store.options.rules[0].mode, "native");
+});
+
+test("selecting a supplier ignores stale manual text and configured suppliers are unavailable", async t => {
+  const { document, window, store } = await page(t, { providers: [
+    { id: "limited", name: "Limited" }, { id: "other", name: "Other" },
+  ] });
+  document.querySelector("#show-add").click();
+  input(window, document.querySelector("#provider-picker"), "__manual__");
+  input(window, document.querySelector("#manual-provider"), "stale");
+  input(window, document.querySelector("#provider-picker"), "limited");
+  assert.equal(document.querySelector("#manual-provider-field").hidden, true);
+  document.querySelector("#add-rule").click();
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.options.rules[0].providerId, "limited");
+  document.querySelector("#show-add").click();
+  const configured = document.querySelector('#provider-picker option[value="limited"]');
+  assert.ok(!configured || configured.disabled);
+});
+
+test("supplier and optional route categories reveal only their own rules", async t => {
+  const { document } = await page(t, { options: { rules: [smallRule,
+    { ...smallRule, providerId: "group/route", mode: "native" }] } });
+  const supplier = document.querySelector('[data-provider-id="limited"]');
+  const route = document.querySelector('[data-provider-id="group/route"]');
+  assert.equal(supplier.hidden, false);
+  assert.equal(route.hidden, true);
+  document.querySelector("#routes-tab").click();
+  assert.equal(supplier.hidden, true);
+  assert.equal(route.hidden, false);
+  assert.equal(document.querySelector("#routes-tab").getAttribute("aria-pressed"), "true");
+  assert.ok(document.querySelector("#scope-description").textContent.includes("所有"));
+  document.querySelector("#show-add").click();
+  assert.equal(document.querySelector("#target-kind").value, "route");
+});
+
+test("threshold step controls update the draft, respect bounds and validate in place", async t => {
+  const { document, window, store } = await page(t, { options: { rules: [smallRule] } });
+  const field = document.querySelector('[data-field="threshold"]');
+  document.querySelector('[data-action="increase"]').click();
+  assert.equal(field.value, "5");
+  document.querySelector('[data-action="decrease"]').click();
+  assert.equal(field.value, "4");
+  input(window, field, 2);
+  assert.equal(document.querySelector('[data-action="decrease"]').disabled, true);
+  input(window, field, 10000);
+  assert.equal(document.querySelector('[data-action="increase"]').disabled, true);
+  input(window, field, 0);
+  field.dispatchEvent(new window.Event("blur"));
+  assert.equal(field.getAttribute("aria-invalid"), "true");
+  assert.equal(document.activeElement.id, "", "blur validation does not move focus");
+  input(window, field, 80);
+  field.dispatchEvent(new window.Event("blur"));
+  assert.equal(field.hasAttribute("aria-invalid"), false);
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.options.rules[0].threshold, 80);
+});
+
+test("discard restores the loaded draft without writing and clears removed state", async t => {
+  const { document, window, store } = await page(t, { options: { rules: [smallRule] } });
+  input(window, document.querySelector('[data-field="threshold"]'), 80);
+  input(window, document.querySelector("#enabled"), false);
+  document.querySelector('[data-action="remove"]').click();
+  document.querySelector("#discard").click();
+  assert.equal(store.saves, 0);
+  assert.equal(document.querySelector('[data-field="threshold"]').value, "4");
+  assert.equal(document.querySelector("#enabled").checked, true);
+  assert.equal(document.querySelector("#undo-remove").hidden, true);
+  assert.equal(document.querySelector("#save").disabled, true);
+});
+
+test("validation links reveal fields across both rule categories", async t => {
+  const { document, window, store } = await page(t, { options: { rules: [smallRule,
+    { ...smallRule, providerId: "group/route", mode: "native" }] } });
+  input(window, document.querySelector('[data-provider-id="limited"] [data-field="threshold"]'), 0);
+  document.querySelector("#routes-tab").click();
+  input(window, document.querySelector('[data-provider-id="group/route"] [data-field="threshold"]'), 0);
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.saves, 0);
+  const links = document.querySelectorAll("#error-summary a");
+  assert.equal(links.length, 2);
+  links[0].click();
+  assert.equal(document.querySelector('[data-provider-id="limited"]').hidden, false);
+  assert.equal(document.activeElement.dataset.field, "threshold");
+  links[1].click();
+  assert.equal(document.querySelector('[data-provider-id="group/route"]').hidden, false);
+  assert.equal(document.activeElement.closest("[data-provider-id]").dataset.providerId, "group/route");
+});
+
+test("a route ID entered under supplier scope explains how to correct the target", async t => {
+  const { document, window } = await page(t);
+  document.querySelector("#show-add").click();
+  input(window, document.querySelector("#provider-picker"), "__manual__");
+  input(window, document.querySelector("#manual-provider"), "group/route");
+  document.querySelector("#add-rule").click();
+  assert.ok(document.querySelector("#add-error").textContent.includes("作用范围"));
+  assert.equal(document.querySelectorAll("[data-provider-id]").length, 0);
+});
+
+test("a loaded page enables save only after an edit", async t => {
+  const { document, window } = await page(t, { options: { rules: [smallRule] } });
+  assert.equal(document.querySelector("#save").disabled, true);
+  input(window, document.querySelector('[data-field="threshold"]'), 80);
+  assert.equal(document.querySelector("#save").disabled, false);
+});
+
+test("undo switches to the restored rule category before focusing it", async t => {
+  const { document } = await page(t, { options: { rules: [smallRule,
+    { ...smallRule, providerId: "group/route", mode: "native" }] } });
+  document.querySelector("#routes-tab").click();
+  document.querySelector('[data-provider-id="group/route"] [data-action="remove"]').click();
+  document.querySelector("#suppliers-tab").click();
+  document.querySelector("#undo-remove").click();
+  assert.equal(document.querySelector('[data-provider-id="group/route"]').hidden, false);
+  assert.equal(document.activeElement.closest("[data-provider-id]").dataset.providerId, "group/route");
+});
+
+test("adding a valid route preserves a hidden supplier error without blaming the route ID", async t => {
+  const { document, window, store } = await page(t, { options: { rules: [smallRule] } });
+  input(window, document.querySelector('[data-provider-id="limited"] [data-field="threshold"]'), 0);
+  document.querySelector("#save").click();
+  await settle();
+  document.querySelector("#routes-tab").click();
+  document.querySelector("#show-add").click();
+  input(window, document.querySelector("#route-id"), "group/valid-route");
+  document.querySelector("#add-rule").click();
+  assert.ok(document.querySelector('[data-provider-id="group/valid-route"]'));
+  assert.equal(document.querySelector("#route-id").hasAttribute("aria-invalid"), false);
+  assert.equal(document.querySelector("#add-error").textContent, "");
+  assert.equal(document.querySelector('[data-provider-id="limited"] [data-field="threshold"]').value, "0");
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.saves, 0);
+  document.querySelector("#error-summary a").click();
+  assert.equal(document.querySelector('[data-provider-id="limited"]').hidden, false);
+  assert.equal(document.activeElement.closest("[data-provider-id]").dataset.providerId, "limited");
+});
+
+test("adding a valid supplier preserves an invalid route draft", async t => {
+  const { document, window, store } = await page(t, { options: { rules: [
+    { ...smallRule, providerId: "group/route", mode: "native" },
+  ] } });
+  document.querySelector("#routes-tab").click();
+  input(window, document.querySelector('[data-provider-id="group/route"] [data-field="threshold"]'), 0);
+  document.querySelector("#suppliers-tab").click();
+  document.querySelector("#show-add").click();
+  input(window, document.querySelector("#provider-picker"), "limited");
+  document.querySelector("#add-rule").click();
+  assert.ok(document.querySelector('[data-provider-id="limited"]'));
+  assert.equal(document.querySelector("#provider-picker").hasAttribute("aria-invalid"), false);
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.saves, 0);
+  document.querySelector("#error-summary a").click();
+  assert.equal(document.activeElement.closest("[data-provider-id]").dataset.providerId, "group/route");
 });

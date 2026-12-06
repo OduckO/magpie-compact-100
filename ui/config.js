@@ -51,7 +51,7 @@ export function validateOptions(raw) {
         (rule.providerId.startsWith("group/") && !/^group\/[^/:[\]]+$/.test(rule.providerId))) {
       add(`${path}.providerId`, "路由请填写完整的 group/路由ID，不带模型后缀；自动路由的 ID 可在 Magpie 路由设置中查看。");
     } else if (seen.includes(rule.providerId)) {
-      add(`${path}.providerId`, "这个供应商已经有一条规则。");
+      add(`${path}.providerId`, "这个供应商或路由已经有一条规则。");
     }
     seen.push(rule.providerId);
     for (const field of rule.mode === "archive" ? ["enabled", "resetSession"] : ["enabled"]) {
