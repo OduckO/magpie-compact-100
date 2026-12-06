@@ -1,5 +1,5 @@
 // Stock Lucide icon nodes, bundled locally. License: ui/THIRD-PARTY-NOTICES.txt.
-import { Archive, Minimize2, RotateCcw, Plus, Info, Check, ChevronRight } from "lucide";
+import { Archive, Minimize2, RotateCcw, Plus, Minus, Server, Workflow, Trash2, Info, Check, ChevronRight } from "lucide";
 
 function escapeAttribute(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
@@ -18,6 +18,10 @@ export const icons = {
   archive: renderIcon(Archive),
   native: renderIcon(RotateCcw),
   plus: renderIcon(Plus),
+  minus: renderIcon(Minus),
+  provider: renderIcon(Server),
+  route: renderIcon(Workflow),
+  trash: renderIcon(Trash2),
   info: renderIcon(Info),
   check: renderIcon(Check),
   chevron: renderIcon(ChevronRight),
