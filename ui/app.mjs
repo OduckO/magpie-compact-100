@@ -17,9 +17,9 @@ const layout = `
     <p class="section-footnote full-only">在实际转发上游请求的网关配置一次，即可用于经过它的客户端。</p>
     <div class="section-heading full-only"><div><h2>供应商 <span id="rule-count" class="count">0</span></h2><p>为每个供应商选择适合的整理方式。</p></div><button id="show-add" class="secondary" type="button" aria-expanded="false" aria-controls="add-panel"><span class="button-icon" aria-hidden="true">${icons.plus}</span> 添加供应商</button></div>
     <section id="add-panel" class="card add-panel" hidden aria-label="添加供应商规则">
-      <div class="add-heading"><h3>添加供应商</h3><p>选择已有供应商，或直接填写 ID。</p></div>
+      <div class="add-heading"><h3>添加供应商或路由</h3><p>选择已有供应商，或填写路由 ID 来提前保护整个路由。</p></div>
       <div class="two-columns"><div class="field"><label for="provider-picker">已有供应商</label><select id="provider-picker"><option value="">选择供应商…</option></select></div>
-      <div class="field"><label for="manual-provider">供应商 ID（可选）</label><input id="manual-provider" placeholder="例如 my-relay" spellcheck="false" autocomplete="off" aria-describedby="manual-hint"><span id="manual-hint" class="helper">填写后优先使用此 ID。</span></div></div>
+      <div class="field"><label for="manual-provider">供应商或路由 ID（可选）</label><input id="manual-provider" placeholder="my-relay 或 group/my-route" spellcheck="false" autocomplete="off" aria-describedby="manual-hint"><span id="manual-hint" class="helper">路由填写 group/路由ID，使用原生压缩。填写后优先使用此 ID。</span></div></div>
       <p id="provider-read-status" class="helper"></p><p id="add-error" class="field-error" role="alert"></p>
       <div class="add-actions"><button id="cancel-add" type="button" class="secondary">取消</button><button id="add-rule" type="button">添加规则</button></div>
     </section>
@@ -29,7 +29,7 @@ const layout = `
     <div class="section-heading help-heading full-only"><h2>使用说明</h2><span class="helper">需要时再展开</span></div>
     <div class="help-group full-only">
     <details class="help-item"><summary><span>连接 Codex 与 Claude Code</span><span class="summary-hint">原生压缩</span>${disclosure}</summary><div class="details-content prose"><p>在实际网关安装插件即可，客户端可以在另一台机器上。选择原生压缩、填写触发轮数，并保持客户端自动压缩开启；无需额外摘要接口。</p><p><strong>Codex：</strong>使用标准 Responses 网关。原生账号登录的直通路径不经过本插件的供应商中间件。</p><p><strong>Claude Code：</strong>使用 Anthropic Messages 网关。自定义模型需要客户端正确识别其上下文窗口，且能够完成自己的摘要请求。</p><p>压缩触发所需的兼容设置由插件内部处理。摘要默认沿用客户端模型，也可使用 Magpie 已有的压缩路由。客户端用量显示可能因触发信号而被放大，不代表实际消耗。</p></div></details>
-    <details class="help-item"><summary><span>了解轮数与上下文保留</span><span class="summary-hint">工作方式</span>${disclosure}</summary><div class="details-content prose"><p><strong>轮数：</strong>按请求携带的模型回复历史计算，工具调用也算回复；Responses 的同一次连续输出合并计数。失败请求本身不多算，供应商的私有计数不可见。</p><p><strong>历史合并：</strong>把旧文本和工具记录合成一份历史，近期消息保持原格式。不额外调用模型，但旧消息的角色和结构会改变，也不保证减少 token。90 轮保留 6 轮时，每新增约 84 轮再整理。</p><p><strong>原生压缩：</strong>在本次成功回复达到指定轮数时，触发 Codex 或 Claude Code 自己的摘要流程。摘要会损失细节，压缩后按缩短的历史重新计数。</p><p><strong>会话标识：</strong>合并模式可轮换请求体中的已知会话字段，无法修改客户端 HTTP 会话头或通用地新建厂商私有会话。</p><p><strong>安全跳过：</strong>客户端的摘要请求不会再次触发。合并跳过无法切分的工具链、引用或加密历史。原生模式不改历史，未识别客户端会透传。</p><p>合并支持 Chat Completions、Anthropic Messages、Responses 和 Gemini；原生压缩支持 Codex / Responses、Claude Code / Anthropic Messages，包含保留原始调用方信息的多级 Magpie 转发。</p></div></details>
+    <details class="help-item"><summary><span>了解轮数与上下文保留</span><span class="summary-hint">工作方式</span>${disclosure}</summary><div class="details-content prose"><p><strong>轮数：</strong>按请求携带的模型回复历史计算。原生模式对 Responses 的每条模型消息和工具调用保守计数，并行调用分别计入；历史合并仍按连续输出选择安全切点。失败请求本身不多算，供应商的私有计数不可见。</p><p><strong>自动路由：</strong>仅配置受限供应商时，要等它成功回答才能触发压缩。添加 group/路由ID 的原生规则，可在主供应商成功回复时提前触发，覆盖这个路由的所有候选供应商；其他路由不受影响。建议在 Magpie 路由中把压缩请求交给能承接完整历史的模型。</p><p><strong>历史合并：</strong>把旧文本和工具记录合成一份历史，近期消息保持原格式。不额外调用模型，但旧消息的角色和结构会改变，也不保证减少 token。90 轮保留 6 轮时，每新增约 84 轮再整理。</p><p><strong>原生压缩：</strong>在本次成功回复达到指定轮数时，触发 Codex 或 Claude Code 自己的摘要流程。摘要会损失细节，压缩后按缩短的历史重新计数；请求已经被拒绝时无法靠成功回复信号恢复。</p><p><strong>会话标识：</strong>合并模式可轮换请求体中的已知会话字段，无法修改客户端 HTTP 会话头或通用地新建厂商私有会话。</p><p><strong>安全跳过：</strong>客户端的摘要请求不会再次触发。合并跳过无法切分的工具链、引用或加密历史。原生模式不改历史，未识别客户端会透传。</p><p>合并支持 Chat Completions、Anthropic Messages、Responses 和 Gemini；原生压缩支持 Codex / Responses、Claude Code / Anthropic Messages，包含保留原始调用方信息的多级 Magpie 转发。</p></div></details>
     </div>
   </fieldset>
   <div id="error-summary" class="error-summary" role="alert" tabindex="-1" hidden></div>
@@ -194,6 +194,7 @@ export async function createSettingsPage(document, bridge) {
       input.dataset.field = "mode";
       input.id = `${name}-${choice.value}`;
       input.checked = rule.mode === choice.value;
+      input.disabled = rule.providerId.startsWith("group/") && choice.value === "archive";
       const content = node(document, "span", "strategy-content");
       const mark = node(document, "span", "strategy-icon");
       mark.innerHTML = choice.icon;
@@ -232,7 +233,9 @@ export async function createSettingsPage(document, bridge) {
     card.dataset.paused = String(!draft.enabled || !rule.enabled);
     card.querySelector(".rule-state").textContent = !draft.enabled ? "总开关已关闭" : rule.enabled ? "已启用" : "已暂停";
     card.querySelector(".rule-hint").textContent = native
-      ? `第 ${rule.threshold} 次成功回复后，触发 Codex / Claude Code 自动压缩。请保持客户端自动压缩开启。`
+      ? rule.providerId.startsWith("group/")
+        ? `整个路由的可见历史达到 ${rule.threshold} 轮时，在任一供应商成功回复后触发 Codex / Claude Code 压缩。`
+        : `可见历史达到 ${rule.threshold} 轮时，在此供应商成功回复后触发 Codex / Claude Code 压缩。自动路由建议另加 group/路由ID 规则。`
       : `历史达到 ${rule.threshold} 轮时合并旧记录，最近 ${retained} 轮保持原格式。`;
   }
   function renderRules() {
@@ -331,7 +334,7 @@ export async function createSettingsPage(document, bridge) {
   $("add-rule").addEventListener("click", () => {
     if (!canEdit()) return;
     const id = ($("manual-provider").value.trim() || $("provider-picker").value).trim();
-    const candidate = { ...DEFAULT_RULE, providerId: id };
+    const candidate = { ...DEFAULT_RULE, providerId: id, mode: id.startsWith("group/") ? "native" : DEFAULT_RULE.mode };
     const errors = validateOptions({ ...draft, rules: [...draft.rules, candidate] });
     if (errors.length) { $("add-error").textContent = errors[0].message; return; }
     $("add-error").textContent = "";

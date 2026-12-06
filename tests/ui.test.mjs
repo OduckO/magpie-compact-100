@@ -52,6 +52,23 @@ test("adds a real supplier rule and persists its configured threshold", async t 
   assert.ok(document.querySelector("#status").textContent.includes("已保存"));
 });
 
+test("a manually added route defaults to native protection without additional settings", async t => {
+  const { document, window, store } = await page(t);
+  document.querySelector("#show-add").click();
+  input(window, document.querySelector("#manual-provider"), "group/protected-route");
+  document.querySelector("#add-rule").click();
+  const card = document.querySelector('[data-provider-id="group/protected-route"]');
+  assert.ok(card);
+  assert.equal(card.querySelector('input[value="native"]').checked, true);
+  assert.equal(card.querySelector('input[value="archive"]').disabled, true);
+  input(window, card.querySelector('[data-field="threshold"]'), 80);
+  document.querySelector("#save").click();
+  await settle();
+  assert.equal(store.options.rules[0].providerId, "group/protected-route");
+  assert.equal(store.options.rules[0].mode, "native");
+  assert.equal(store.options.rules[0].threshold, 80);
+});
+
 test("rejects an invalid threshold without losing the edited value", async t => {
   const { document, window, store } = await page(t, { options: { rules: [smallRule] } });
   const field = document.querySelector('[data-field="threshold"]');

@@ -68,3 +68,12 @@ test("retired external summary settings are removed on normalization", () => {
   assert.equal(options.gatewayTimeoutMs, undefined);
   assert.equal(options.custom, "keep");
 });
+
+test("routing groups accept only native rules and require a complete canonical group id", () => {
+  assert.deepEqual(validateOptions({ rules: [{ providerId: "group/protected-route", mode: "native", threshold: 90 }] }), []);
+  for (const providerId of ["group/", "group/nested/model", "auto/gpt-model"]) {
+    assert.ok(validateOptions({ rules: [{ providerId, mode: "native" }] }).some(error => error.path.endsWith("providerId")));
+  }
+  assert.ok(validateOptions({ rules: [{ providerId: "group/protected-route", mode: "archive" }] })
+    .some(error => error.path.endsWith("mode")));
+});

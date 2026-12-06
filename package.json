@@ -1,6 +1,6 @@
 {
   "name": "magpie-compact-100",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Per-provider conversation round compaction for the Magpie gateway, with a built-in settings page.",
   "type": "module",
   "license": "MIT",

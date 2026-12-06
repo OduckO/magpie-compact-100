@@ -47,6 +47,9 @@ export function validateOptions(raw) {
     if (!rule.providerId || rule.providerId.length > 200 || /[\s\u0000-\u001f]/.test(rule.providerId) ||
         ["__proto__", "constructor", "prototype"].includes(rule.providerId)) {
       add(`${path}.providerId`, "请填写有效的供应商 ID，不能包含空格。");
+    } else if (rule.providerId.startsWith("auto/") ||
+        (rule.providerId.startsWith("group/") && !/^group\/[^/:[\]]+$/.test(rule.providerId))) {
+      add(`${path}.providerId`, "路由请填写完整的 group/路由ID，不带模型后缀；自动路由的 ID 可在 Magpie 路由设置中查看。");
     } else if (seen.includes(rule.providerId)) {
       add(`${path}.providerId`, "这个供应商已经有一条规则。");
     }
@@ -67,6 +70,8 @@ export function validateOptions(raw) {
       add(`${path}.mode`, rule.mode === "summary"
         ? `旧版「模型摘要」已移除。请在插件选项 JSON 中把 ${path}.mode 改为 archive（历史合并）或 native（原生压缩），再重新打开页面。`
         : "请选择历史合并或原生压缩。");
+    } else if (rule.providerId.startsWith("group/") && rule.mode !== "native") {
+      add(`${path}.mode`, "整个路由的保护请选择原生压缩；历史合并请单独配置实际供应商。");
     }
   });
   return errors;

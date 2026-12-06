@@ -140,6 +140,8 @@ try {
   await cli("provider", "add", "native-claude", "id=native-claude", `anthropic=${base}/native-claude`, "key=local-test-key", "models=test-model", "list=off");
   await cli("provider", "add", "native-codex", "id=native-codex", `responses=${base}/native-codex/v1`, "key=local-test-key", "models=test-model", "list=off");
   await cli("group", "add", "acceptance-fallback", "models=limited/test-model,unlimited/test-model", "routing=order", "stays=off");
+  await cli("group", "add", "acceptance-route-codex", "models=native-codex/test-model,limited/test-model", "routing=order", "stays=off");
+  await cli("group", "add", "acceptance-route-claude", "models=native-claude/test-model,limited/test-model", "routing=order", "stays=off");
   let pluginDirectory = pluginSource;
   if (pluginSource.endsWith(".tgz")) {
     const extracted = join(sandbox, "plugin-package");
@@ -315,6 +317,44 @@ try {
   assert.notEqual(usage(fallbackResult, clients[0], true).total_tokens, 2000000);
   passed.push("actual provider fallback clears the previous supplier's native response signal");
   console.log("PASS native plan cleared on actual provider fallback.");
+  const supplierRules = options.rules;
+  options.rules = [
+    { providerId: "group/acceptance-fallback", mode: "native", threshold: 4 },
+    { providerId: "group/acceptance-route-codex", mode: "native", threshold: 4 },
+    { providerId: "group/acceptance-route-claude", mode: "native", threshold: 4 },
+  ];
+  await cli("plugin", "options", pluginDirectory, JSON.stringify(options));
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  const routeFallback = await send("group/acceptance-fallback", 3, true, "responses", { headers: { "user-agent": clients[0].ua } });
+  assert.equal(usage(routeFallback, clients[0], true).total_tokens, 2000000);
+  passed.push("explicit route rule signals on the successful fallback even when the primary fails");
+  for (const client of clients) {
+    const route = `group/acceptance-route-${client.agent}`;
+    const headers = { authorization: `Bearer ${namedKey}`, "user-agent": "magpie/0.1.5673", "x-magpie-agent": client.agent,
+      "x-magpie-via": "acceptance-workstation", "x-magpie-hops": "1" };
+    for (const stream of [false, true]) {
+      const result = await send(route, 3, stream, client.protocol, { headers });
+      assert.equal(usage(result, client, stream)[client.key], 2000000);
+      assert.ok(!JSON.stringify(result.sent).includes("Magpie conversation checkpoint"));
+      passed.push(`${client.agent}: explicit route signals on an unconfigured primary, ${stream ? "SSE" : "JSON"}, forwarded caller`);
+    }
+    const direct = await send(client.provider, 3, true, client.protocol, { headers });
+    assert.notEqual(usage(direct, client, true)[client.key], 2000000);
+    const compact = await send(route, 4, true, client.protocol, { headers, mutate(body) {
+      const key = client.agent === "codex" ? "input" : "messages";
+      body[key].push({ role: "user", content: client.agent === "codex"
+        ? "You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary."
+        : "Your task is to create a detailed summary of the RECENT portion of the conversation" });
+    } });
+    assert.notEqual(usage(compact, client, true)[client.key], 2000000);
+    const short = await send(route, 0, true, client.protocol, { headers });
+    assert.notEqual(usage(short, client, true)[client.key], 2000000);
+    passed.push(`${client.agent}: route protection excludes direct calls, compaction and shortened recovery history`);
+  }
+  options.rules = supplierRules;
+  await cli("plugin", "options", pluginDirectory, JSON.stringify(options));
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  console.log("PASS explicit native route protection: primary, fallback, remote callers, compact exclusion and recovery for Codex + Claude Code.");
   failLimited = false;
   const claudeRule = options.rules.find(rule => rule.providerId === "native-claude");
   claudeRule.mode = "archive";

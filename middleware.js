@@ -16,7 +16,16 @@ export function onProvider(body, ctx) {
   if (validateOptions(ctx.options).length) return;
   const options = normalizeOptions(ctx.options);
   if (!options.enabled || !ctx.provider?.id) return;
-  const rule = options.rules.find(candidate => candidate.enabled && candidate.providerId === ctx.provider.id);
+  // ctx.model is the gateway's logical model before provider selection. A
+  // route rule must be explicit: a supplier's rule alone never covers peers.
+  const route = typeof ctx.model === "string" ? ctx.model.trim().replace(/\[1m\]$/, "")
+    .replace(/:(?:none|minimal|low|medium|high|xhigh|max|auto)$/i, "") : "";
+  const matching = options.rules.filter(candidate => candidate.enabled &&
+    (candidate.providerId === ctx.provider.id ||
+      (candidate.mode === "native" && candidate.providerId.startsWith("group/") && candidate.providerId === route)));
+  const native = matching.filter(candidate => candidate.mode === "native")
+    .reduce((earlier, candidate) => !earlier || candidate.threshold < earlier.threshold ? candidate : earlier, undefined);
+  const rule = native ?? matching[0];
   if (!rule || isCompactionRequest(body, ctx)) return;
   if (rule.mode === "native") {
     ctx.state.nativeCompaction = nativePlan(body, ctx, rule);
